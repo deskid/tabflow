@@ -445,7 +445,8 @@ test('sign-out confirms remote revoke or reports bounded failed revocation, reta
 test('callback courier clears URL before messaging, displays no code, and sends no tokens', async () => {
   const order = []; const onMessage = event(); const onDisconnect = event();
   const output = { textContent: '' }; let sent;
-  globalThis.document = { getElementById: () => output };
+  globalThis.document = { getElementById: () => output, documentElement: { classList: { toggle() {} } } };
+  globalThis.matchMedia = () => ({ matches: false });
   globalThis.location = { search: '?code=callback-secret&state=s&client_id=c', pathname: '/oauth-callback.html' };
   globalThis.history = { replaceState: (...args) => { order.push('clear'); assert.equal(args[2], '/oauth-callback.html'); } };
   globalThis.chrome = { runtime: { connect: ({ name }) => {
@@ -458,5 +459,5 @@ test('callback courier clears URL before messaging, displays no code, and sends 
   onMessage.emit({ ok: true });
   assert.equal(output.textContent.includes('callback-secret'), false);
   assert.match(output.textContent, /授权验证完成/);
-  delete globalThis.document; delete globalThis.location; delete globalThis.history;
+  delete globalThis.document; delete globalThis.location; delete globalThis.history; delete globalThis.matchMedia;
 });

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useSyncExternalStore } from 'react';
+import { X, Search } from 'lucide-react';
 import { cancelBuiltinModel, checkBuiltinModel, getBuiltinModelState, subscribeBuiltinModel } from './services/builtinModel';
 import { BuiltinModelStatus } from './components/BuiltinModelStatus';
 import { useTabsManager, type GroupingExecutionResult } from './hooks/useTabsManager';
@@ -7,7 +8,7 @@ import { useBookmarks } from './hooks/useBookmarks';
 import { useReadingList } from './hooks/useReadingList';
 import { useSettings } from './hooks/useSettings';
 import { Header } from './components/Header';
-import { NavTabs, MainTabType } from './components/NavTabs';
+import { NavTabs, VIEW_LABELS, type MainTabType } from './components/NavTabs';
 import { TabItem } from './components/TabItem';
 import { TabGroupHeader } from './components/TabGroupHeader';
 import { PinnedTabsSection } from './components/PinnedTabsSection';
@@ -19,6 +20,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { UndoToast } from './components/UndoToast';
 import { useCleanup } from './hooks/useCleanup';
 import { ArchiveView } from './components/ArchiveView';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 export const App: React.FC = () => {
   const [currentTabType, setCurrentTabType] = useState<MainTabType>('tabs');
@@ -26,75 +28,27 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [dismissedBatch, setDismissedBatch] = useState('');
-  const cleanup = useCleanup();
   const [groupingError, setGroupingError] = useState('');
-  const [windowActionError, setWindowActionError] = useState('');
   const [groupingResult, setGroupingResult] = useState<GroupingExecutionResult | null>(null);
   const [draggedTabId, setDraggedTabId] = useState<number | null>(null);
-
+  const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
+  const [addingReading, setAddingReading] = useState(false);
+  const [pendingClose, setPendingClose] = useState<{ ids: number[]; title: string; description: string } | null>(null);
+  const cleanup = useCleanup();
   const {
-    tabs,
-    groups,
-    activeTabId,
-    currentWindowId,
-    windowError,
-    undoError,
-    selectedTabIds,
-    isGrouping,
-    isUndoing,
-    undoToastVisible,
-    dismissUndoToast,
-    activateTab,
-    closeTab,
-    closeTabs,
-    createNewTab,
-    toggleMute,
-    togglePin,
-    discardTab,
-    duplicateTab,
-    moveTab,
-    toggleGroupCollapse,
-    updateGroup,
-    closeGroup,
-    ungroupGroup,
-    groupSelectedTabs,
-    groupWithAI,
-    undoGrouping,
-    findDuplicates,
-    closeDuplicateTabs,
-    toggleSelectTab,
-    clearSelection,
+    tabs, groups, activeTabId, currentWindowId, windowError, undoError, selectedTabIds, isGrouping, isUndoing,
+    undoToastVisible, dismissUndoToast, activateTab, closeTab, closeTabs, createNewTab, toggleMute, togglePin,
+    discardTab, duplicateTab, moveTab, toggleGroupCollapse, updateGroup, ungroupGroup, groupSelectedTabs,
+    groupWithAI, undoGrouping, findDuplicates, toggleSelectTab, clearSelection,
   } = useTabsManager();
-
-  const {
-    bookmarkTree,
-    searchResults: bookmarkResults,
-    expandedFolderIds,
-    toggleFolder,
-    search: searchBookmarks,
-    openBookmark,
-    deleteBookmark,
-    saveTabsAsFolder,
-  } = useBookmarks(currentWindowId);
-
-  const {
-    entries: readingEntries,
-    unreadEntries,
-    readEntries,
-    isSupported: readingListSupported,
-    addEntry: addReadingEntry,
-    toggleRead,
-    removeEntry: removeReadingEntry,
-    openEntry: openReadingEntry,
-  } = useReadingList(currentWindowId);
-
+  const bookmarks = useBookmarks(currentWindowId, searchQuery);
+  const reading = useReadingList(currentWindowId);
   const { settings, updateSettings, updateAISettings, error: settingsError } = useSettings();
   const builtinState = useSyncExternalStore(subscribeBuiltinModel, getBuiltinModelState);
   const builtinBusy = builtinState.busy === true;
+
   useEffect(() => {
-    if (settings.aiSettings.provider === 'chrome_builtin' && !getBuiltinModelState().busy) {
-      void checkBuiltinModel().catch(() => {});
-    }
+    if (settings.aiSettings.provider === 'chrome_builtin' && !getBuiltinModelState().busy) void checkBuiltinModel().catch(() => {});
   }, [settings.aiSettings.provider]);
   useEffect(() => {
     if (settings.aiSettings.provider !== 'chrome_builtin' && builtinBusy) cancelBuiltinModel();
@@ -102,346 +56,196 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (windowError && isGrouping && builtinBusy) cancelBuiltinModel();
   }, [windowError, isGrouping, builtinBusy]);
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const performAction = async (action: () => Promise<unknown>, message?: string) => {
+    setNotice(null);
+    try {
+      await action();
+      if (message) setNotice({ message });
+    } catch (error) {
+      setNotice({ error: true, message: error instanceof Error ? error.message : '操作失败，请重试。' });
+    }
+  };
+  const handleSearchChange = (query: string) => { setSearchQuery(query); clearSelection(); };
+  const openArchive = () => { clearSelection(); setArchiveOpen(true); };
   const builtinBatchProgress = builtinState.totalTabs ? ` ${builtinState.completedTabs || 0}/${builtinState.totalTabs}` : '';
   const builtinGroupingLabel = builtinState.status === 'downloading'
     ? `下载中${builtinState.progress === undefined ? '' : ` ${Math.round(builtinState.progress * 100)}%`}`
     : builtinState.status === 'checking' ? '检测中'
       : builtinState.status === 'preparing' && !builtinState.completedTabs ? '初始化' : `整理中${builtinBatchProgress}`;
 
-  // Search handler
-  const handleSearchChange = (q: string) => {
-    setSearchQuery(q);
-    if (currentTabType === 'bookmarks') {
-      searchBookmarks(q);
-    }
-  };
-
-  // Drag and drop
-  const handleDragStart = (e: React.DragEvent, tabId: number) => {
+  const handleDragStart = (event: React.DragEvent, tabId: number) => {
     setDraggedTabId(tabId);
-    e.dataTransfer.setData('text/plain', tabId.toString());
-    e.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', tabId.toString());
+    event.dataTransfer.effectAllowed = 'move';
   };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  };
-
-  const handleDrop = (e: React.DragEvent, targetTabId: number) => {
-    e.preventDefault();
-    if (draggedTabId === null || draggedTabId === targetTabId) return;
-
-    const targetTab = tabs.find((t) => t.id === targetTabId);
-    if (targetTab && targetTab.index !== undefined) {
-      moveTab(draggedTabId, targetTab.index);
-    }
+  const handleDragOver = (event: React.DragEvent) => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; };
+  const handleDrop = (event: React.DragEvent, targetTabId: number) => {
+    event.preventDefault();
+    const target = tabs.find(tab => tab.id === targetTabId);
+    if (draggedTabId !== null && draggedTabId !== targetTabId && target) void performAction(() => moveTab(draggedTabId, target.index));
     setDraggedTabId(null);
   };
 
-  // Add current active tab to reading list
-  const handleAddActiveTabToReadingList = () => {
-    const active = tabs.find((t) => t.id === activeTabId);
-    if (active?.url && active?.title) {
-      addReadingEntry(active.title, active.url);
-    }
+  const activeTab = tabs.find(tab => tab.id === activeTabId);
+  const readingDisabledReason = currentWindowId === null ? '请从浏览器窗口重新打开 TabFlow。'
+    : !/^https?:\/\//.test(activeTab?.url ?? '') ? '切换到普通网页后即可添加。'
+      : reading.entries.some(entry => entry.url === activeTab?.url) ? '当前网页已在稍后读中。' : '';
+  const addActiveReading = () => {
+    if (!activeTab?.url || addingReading) return;
+    const url = activeTab.url;
+    setAddingReading(true);
+    void performAction(async () => {
+      const added = await reading.addEntry(activeTab.title || url, url);
+      setNotice({ message: added ? '已添加到稍后读' : '当前网页已在稍后读中' });
+    }).finally(() => setAddingReading(false));
   };
 
-  // Open standalone popup window
-  const handleOpenStandalone = async () => {
-    if (currentWindowId === null) return;
-    setWindowActionError('');
-    try {
-      const response = await chrome.runtime.sendMessage({ action: 'OPEN_STANDALONE_WINDOW', windowId: currentWindowId });
-      if (!response?.success) throw new Error(response?.error || '无法打开独立窗口，请重试。');
-    } catch (error) {
-      setWindowActionError(error instanceof Error ? error.message : '无法打开独立窗口，请重试。');
-    }
-  };
-
-  // Filter tabs by search
+  const searching = Boolean(searchQuery.trim());
   const filteredTabs = useMemo(() => {
-    if (!searchQuery.trim()) return tabs;
-    const lower = searchQuery.toLowerCase();
-    return tabs.filter(
-      (t) => (t.title && t.title.toLowerCase().includes(lower)) || (t.url && t.url.toLowerCase().includes(lower))
-    );
-  }, [tabs, searchQuery]);
-
-  const pinnedTabs = useMemo(() => filteredTabs.filter((t) => t.pinned), [filteredTabs]);
-  const unpinnedTabs = useMemo(() => filteredTabs.filter((t) => !t.pinned), [filteredTabs]);
-
-  // Group tabs by Chrome Tab Groups
+    const query = searchQuery.trim().toLowerCase();
+    return query ? tabs.filter(tab => `${tab.title || ''} ${tab.url || ''} ${groups.get(tab.groupId)?.title || ''}`.toLowerCase().includes(query)) : tabs;
+  }, [tabs, groups, searchQuery]);
   const groupedStructure = useMemo(() => {
-    const groupItems: Array<{
-      group?: (typeof groups extends Map<number, infer V> ? V : never);
-      tabs: chrome.tabs.Tab[];
-    }> = [];
-
-    const tabsByGroupId = new Map<number, chrome.tabs.Tab[]>();
+    const pinned: chrome.tabs.Tab[] = [];
     const ungrouped: chrome.tabs.Tab[] = [];
-
-    for (const tab of unpinnedTabs) {
-      if (tab.groupId && tab.groupId !== chrome.tabGroups?.TAB_GROUP_ID_NONE && tab.groupId !== -1) {
-        const list = tabsByGroupId.get(tab.groupId) || [];
-        list.push(tab);
-        tabsByGroupId.set(tab.groupId, list);
-      } else {
-        ungrouped.push(tab);
-      }
+    const groupItems = new Map<number, chrome.tabs.Tab[]>();
+    for (const tab of filteredTabs) {
+      if (tab.pinned) pinned.push(tab);
+      else if (groups.has(tab.groupId)) groupItems.set(tab.groupId, [...(groupItems.get(tab.groupId) ?? []), tab]);
+      else ungrouped.push(tab);
     }
-
-    // Add registered groups
-    for (const [groupId, groupTabs] of tabsByGroupId.entries()) {
-      const gData = groups.get(groupId);
-      if (gData) {
-        groupItems.push({ group: gData, tabs: groupTabs });
-      } else {
-        ungrouped.push(...groupTabs);
-      }
-    }
-
-    return { groupItems, ungrouped };
-  }, [unpinnedTabs, groups]);
-
+    return { pinned, ungrouped, groupItems };
+  }, [filteredTabs, groups]);
   const duplicates = findDuplicates();
-  const discardedCount = tabs.filter((t) => t.discarded).length;
+  const tabsVisible = !archiveOpen && currentTabType === 'tabs';
 
-  return (
-    <div className="flex flex-col h-screen w-full bg-[var(--app-bg)] text-[var(--text-high)] font-sans select-none overflow-hidden">
-      {/* Top Header */}
-      <Header
-        onOpenArchive={() => setArchiveOpen(value => !value)}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearchChange}
-        onTriggerAI={async () => {
-          setGroupingError('');
-          setGroupingResult(null);
-          try {
-            const result = await groupWithAI(settings.aiSettings);
-            if (result) setGroupingResult(result);
-          } catch (error) {
-            if (!(error instanceof Error && error.name === 'AbortError')) {
-              setGroupingError(error instanceof Error ? error.message : 'AI 分类失败，请检查设置后重试。');
-            }
-          }
-        }}
-        onOpenStandalone={handleOpenStandalone}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        isGrouping={isGrouping || isUndoing || (settings.aiSettings.provider === 'chrome_builtin' && builtinBusy)}
-        groupingLabel={isUndoing ? '恢复中' : settings.aiSettings.provider === 'chrome_builtin' ? builtinGroupingLabel : undefined}
-        targetAvailable={currentWindowId !== null}
-      />
+  const renderTab = (tab: chrome.tabs.Tab) => <TabItem key={tab.id} tab={tab} isActive={tab.id === activeTabId}
+    isSelected={selectedTabIds.has(tab.id!)} density={settings.density}
+    onActivate={id => { void performAction(() => activateTab(id)); }} onClose={id => { void performAction(() => closeTab(id)); }}
+    onToggleSelect={toggleSelectTab} onToggleMute={(id, muted) => { void performAction(() => toggleMute(id, muted)); }}
+    onTogglePin={(id, pinned) => { void performAction(() => togglePin(id, pinned)); }}
+    onDiscard={id => { void performAction(() => discardTab(id)); }} onDuplicate={id => { void performAction(() => duplicateTab(id)); }}
+    onDragStart={handleDragStart} onDragEnd={() => setDraggedTabId(null)} onDragOver={handleDragOver} onDrop={handleDrop}
+    cleanupProtected={cleanup.protectedTabIds.includes(tab.id!)}
+    onToggleCleanupProtection={(id, protect) => { void cleanup.protect('tab', id, protect).catch(() => {}); }}
+    onProtectSite={url => { void cleanup.update({ protectedSites: [...new Set([...cleanup.config.protectedSites, new URL(url).hostname])] }).catch(() => {}); }} />;
 
-      {(windowError || windowActionError) && <div role="alert" className="px-3 py-2 text-[12px] bg-[var(--surface)] border-b border-[var(--border-subtle)]">
-        <p className="break-words">{windowError || windowActionError}</p>
-        {!windowError && <button type="button" onClick={() => setWindowActionError('')} className="text-[var(--accent-text)]">关闭</button>}
-      </div>}
+  return <div className="flex flex-col h-dvh w-full bg-[var(--app-bg)] text-[var(--text-high)] font-sans select-none overflow-hidden">
+    <Header searchQuery={searchQuery} onSearchChange={handleSearchChange}
+      searchLabel={{ tabs: '搜索标签或分组', bookmarks: '搜索书签', readingList: '搜索稍后读' }[currentTabType]}
+      showSearch={!archiveOpen} showGrouping={tabsVisible} archiveOpen={archiveOpen}
+      onOpenArchive={() => { clearSelection(); setArchiveOpen(value => !value); }}
+      onTriggerAI={async () => {
+        setGroupingError(''); setGroupingResult(null);
+        try { const result = await groupWithAI(settings.aiSettings); if (result) setGroupingResult(result); }
+        catch (error) {
+          if (!(error instanceof Error && error.name === 'AbortError')) setGroupingError(error instanceof Error ? error.message : 'AI 分类失败，请检查设置后重试。');
+        }
+      }}
+      onOpenStandalone={() => { void performAction(async () => {
+        const response = await chrome.runtime.sendMessage({ action: 'OPEN_STANDALONE_WINDOW', windowId: currentWindowId });
+        if (!response?.success) throw new Error(response?.error || '无法打开独立窗口，请重试。');
+      }); }}
+      onOpenSettings={() => setIsSettingsOpen(true)} targetAvailable={currentWindowId !== null}
+      isGrouping={isGrouping || isUndoing || (settings.aiSettings.provider === 'chrome_builtin' && builtinBusy)}
+      groupingLabel={isUndoing ? '恢复中' : settings.aiSettings.provider === 'chrome_builtin' ? builtinGroupingLabel : undefined} />
 
-      {settings.aiSettings.provider === 'chrome_builtin' && builtinBusy && <BuiltinModelStatus compact />}
-
-      {groupingResult && <GroupingResultNotice result={groupingResult}
-        onSettings={() => setIsSettingsOpen(true)} onDismiss={() => setGroupingResult(null)} />}
-
-      {groupingError && (
-        <div role="alert" className="px-3 py-2 text-[12px] bg-[var(--surface)] border-b border-[var(--border-subtle)]">
-          <p className="break-words">{groupingError}</p>
-          <button type="button" onClick={() => setIsSettingsOpen(true)} className="mr-3 text-[var(--accent-text)]">检查 AI 设置</button>
-          <button type="button" onClick={() => setGroupingError('')}>关闭</button>
+    {windowError && <p role="alert" className="shrink-0 px-3 py-2 text-[12px] text-[var(--danger-text)] border-b-hairline border-[var(--border-subtle)]">{windowError}</p>}
+    {settings.aiSettings.provider === 'chrome_builtin' && builtinBusy && <BuiltinModelStatus compact />}
+    {groupingResult && <GroupingResultNotice result={groupingResult} onSettings={() => setIsSettingsOpen(true)} onDismiss={() => setGroupingResult(null)} />}
+    {groupingError && <div role="alert" className="shrink-0 px-3 py-2 text-[12px] bg-[var(--surface)] border-b-hairline border-[var(--border-subtle)]">
+      <p className="break-words text-[var(--danger-text)]">{groupingError}</p>
+      <button type="button" onClick={() => setIsSettingsOpen(true)} className="mr-3 text-[var(--accent-text)]">检查 AI 设置</button>
+      <button type="button" onClick={() => setGroupingError('')}>关闭</button>
+    </div>}
+    {cleanup.status.lastBatchId && cleanup.status.lastBatchId !== dismissedBatch && cleanup.entries.some(entry => entry.batchId === cleanup.status.lastBatchId) &&
+      <div role="status" className="shrink-0 px-3 py-2 text-[12px] bg-[var(--surface)] border-b-hairline border-[var(--border-subtle)]">
+        <p>{cleanup.status.message}</p><div className="flex gap-3 mt-1 text-[var(--accent-text)]">
+          <button type="button" disabled={cleanup.busy || currentWindowId === null} onClick={() => { void cleanup.restore(cleanup.entries.filter(entry => entry.batchId === cleanup.status.lastBatchId).map(entry => entry.id), currentWindowId ?? undefined).catch(() => {}); }}>撤销</button>
+          <button type="button" onClick={openArchive}>查看</button>
+          <button type="button" onClick={() => setDismissedBatch(cleanup.status.lastBatchId!)}>关闭</button>
         </div>
-      )}
+      </div>}
+    {cleanup.error && <div role="alert" className="shrink-0 px-3 py-1 text-[12px] text-[var(--danger-text)]">{cleanup.error}<button type="button" className="ml-2" onClick={cleanup.clearError}>关闭</button></div>}
+    <NavTabs activeTab={archiveOpen ? null : currentTabType} tabsCount={tabs.length} readingListUnreadCount={reading.unreadEntries.length}
+      onChangeTab={tab => { clearSelection(); setArchiveOpen(false); setCurrentTabType(tab); }} />
 
-      {/* Navigation Sub-Tabs */}
-      {cleanup.status.lastBatchId && cleanup.status.lastBatchId !== dismissedBatch && cleanup.entries.some(entry => entry.batchId === cleanup.status.lastBatchId) &&
-        <div role="status" className="px-3 py-2 text-[12px] bg-[var(--surface)] border-b-hairline border-[var(--border-subtle)]">
-          <p>{cleanup.status.message}</p><div className="flex gap-3 mt-1 text-[var(--accent-text)]">
-            <button type="button" disabled={cleanup.busy || currentWindowId === null} onClick={() => { void cleanup.restore(cleanup.entries.filter(entry => entry.batchId === cleanup.status.lastBatchId).map(entry => entry.id), currentWindowId ?? undefined).catch(() => {}); }}>撤销</button>
-            <button type="button" onClick={() => setArchiveOpen(true)}>查看</button>
-            <button type="button" onClick={() => setDismissedBatch(cleanup.status.lastBatchId!)}>关闭</button>
-          </div>
+    <main id="workspace-content" tabIndex={-1} aria-label={archiveOpen ? '归档记录' : VIEW_LABELS[currentTabType]}
+      className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-1 scrollbar-thin">
+      {archiveOpen && <ArchiveView cleanup={cleanup} windowId={currentWindowId} backLabel={`返回${VIEW_LABELS[currentTabType]}`} onBack={() => setArchiveOpen(false)} />}
+      {tabsVisible && <>
+        {searching && <p role="status" className="px-2 py-2 text-[12px] text-[var(--text-medium)]">找到 {filteredTabs.length} 个标签</p>}
+        <PinnedTabsSection pinnedTabs={groupedStructure.pinned} activeTabId={activeTabId}
+          onActivate={id => { void performAction(() => activateTab(id)); }} onClose={id => { void performAction(() => closeTab(id)); }}
+          onUnpin={id => { void performAction(() => togglePin(id, true)); }} />
+        {[...groupedStructure.groupItems].map(([groupId, groupTabs]) => {
+          const group = groups.get(groupId)!;
+          const allGroupTabs = tabs.filter(tab => tab.groupId === groupId);
+          return <section key={groupId} aria-label={group.title || '未命名分组'}>
+            <TabGroupHeader group={group} tabCount={groupTabs.length} totalCount={allGroupTabs.length} searching={searching}
+              cleanupProtected={cleanup.protectedGroupIds.includes(group.id)}
+              onToggleCleanupProtection={(id, protect) => { void cleanup.protect('group', id, protect).catch(() => {}); }}
+              onToggleCollapse={(id, collapsed) => { void performAction(() => toggleGroupCollapse(id, collapsed)); }}
+              onUpdateGroup={(id, updates) => { void performAction(() => updateGroup(id, updates)); }}
+              onCloseGroup={() => setPendingClose({ ids: allGroupTabs.map(tab => tab.id!), title: `关闭“${group.title || '未命名分组'}”？`, description: `将关闭此分组的全部 ${allGroupTabs.length} 个标签。未保存的内容可能丢失。` })}
+              onUngroup={id => { void performAction(() => ungroupGroup(id), '已解散分组，标签已保留'); }}
+              onAddTabInGroup={id => { void performAction(() => createNewTab(id)); }}
+              onSaveAsBookmarkFolder={title => { void performAction(async () => {
+                const saved = await bookmarks.saveTabsAsFolder(title, allGroupTabs);
+                setNotice({ message: `已保存 ${saved} 个书签到“${title}”` });
+              }); }} />
+            <div id={`group-tabs-${groupId}`} hidden={!searching && group.collapsed} className="pl-1.5 space-y-0.5 border-l-hairline border-[var(--border-subtle)] ml-1.5 my-0.5">
+              {(searching || !group.collapsed) && groupTabs.map(renderTab)}
+            </div>
+          </section>;
+        })}
+        {groupedStructure.ungrouped.length > 0 && <section className="space-y-0.5 pt-1" aria-label="未分组标签">
+          {groupedStructure.groupItems.size > 0 && <h2 className="text-[12px] font-medium text-[var(--text-medium)] px-2 py-1">未分组标签 ({groupedStructure.ungrouped.length})</h2>}
+          {groupedStructure.ungrouped.map(renderTab)}
+        </section>}
+        {filteredTabs.length === 0 && <div className="p-8 text-center text-[13px] text-[var(--text-medium)]">
+          <Search size={24} className="mx-auto mb-3" />
+          <p>{currentWindowId === null && !windowError ? '正在读取标签…' : searching ? '未找到匹配标签' : '当前窗口没有标签'}</p>
+          {searching && <button type="button" className="mt-2 px-2 text-[var(--accent-text)]" onClick={() => handleSearchChange('')}>清空搜索</button>}
         </div>}
-      {cleanup.error && <div role="alert" className="px-3 py-1 text-[12px] text-[var(--danger-text)]">{cleanup.error}<button type="button" className="ml-2" onClick={cleanup.clearError}>关闭</button></div>}
-      <NavTabs
-        activeTab={currentTabType}
-        onChangeTab={tab => { setArchiveOpen(false); setCurrentTabType(tab); }}
-        tabsCount={tabs.length}
-        readingListUnreadCount={unreadEntries.length}
-      />
+      </>}
+      {!archiveOpen && currentTabType === 'bookmarks' && <BookmarksView bookmarkTree={bookmarks.bookmarkTree} searchQuery={searchQuery}
+        searchResults={bookmarks.searchResults} expandedFolderIds={bookmarks.expandedFolderIds} loaded={bookmarks.loaded} error={bookmarks.error}
+        onClearSearch={() => handleSearchChange('')} onToggleFolder={bookmarks.toggleFolder}
+        onOpenBookmark={url => { void performAction(() => bookmarks.openBookmark(url)); }}
+        onDeleteBookmark={async id => { await bookmarks.deleteBookmark(id); setNotice({ message: '已删除书签' }); }} />}
+      {!archiveOpen && currentTabType === 'readingList' && <ReadingListView entries={reading.entries} searchQuery={searchQuery}
+        isSupported={reading.isSupported} loaded={reading.loaded} error={reading.error} addDisabledReason={readingDisabledReason} adding={addingReading}
+        onClearSearch={() => handleSearchChange('')} onAddCurrentTab={addActiveReading}
+        onToggleRead={entry => { void performAction(() => reading.toggleRead(entry)); }}
+        onRemove={async url => { await reading.removeEntry(url); setNotice({ message: '已移除稍后读内容' }); }}
+        onOpen={entry => { void performAction(() => reading.openEntry(entry)); }} />}
+    </main>
 
-      {/* Undo Toast */}
-      <UndoToast
-        visible={undoToastVisible}
-        busy={isUndoing}
-        disabled={isGrouping}
-        error={undoError}
-        onUndo={undoGrouping}
-        onDismiss={dismissUndoToast}
-      />
-
-      {/* Main Content Area */}
-      <div className="flex-1 overflow-y-auto px-2 py-1 scrollbar-thin">
-        {archiveOpen && <ArchiveView cleanup={cleanup} windowId={currentWindowId} onBack={() => setArchiveOpen(false)} />}
-        {!archiveOpen && currentTabType === 'tabs' && (
-          <div className="space-y-0.5">
-            {/* Pinned Tabs Section */}
-            <PinnedTabsSection
-              pinnedTabs={pinnedTabs}
-              activeTabId={activeTabId}
-              onActivate={activateTab}
-              onClose={closeTab}
-            />
-
-            {/* Tab Groups */}
-            {groupedStructure.groupItems.map(({ group, tabs: gTabs }) => {
-              if (!group) return null;
-              return (
-                <div key={group.id} className="mb-1">
-                  <TabGroupHeader
-                    cleanupProtected={cleanup.protectedGroupIds.includes(group.id)}
-                    onToggleCleanupProtection={(id, protect) => { void cleanup.protect('group', id, protect).catch(() => {}); }}
-                    group={group}
-                    tabCount={gTabs.length}
-                    onToggleCollapse={toggleGroupCollapse}
-                    onUpdateGroup={updateGroup}
-                    onCloseGroup={closeGroup}
-                    onUngroup={ungroupGroup}
-                    onAddTabInGroup={createNewTab}
-                    onSaveAsBookmarkFolder={(title) => saveTabsAsFolder(title, gTabs)}
-                  />
-
-                  {/* Group Tabs */}
-                  {!group.collapsed && (
-                    <div className="pl-1.5 space-y-0.5 border-l-hairline border-[var(--border-subtle)] ml-1.5 my-0.5">
-                      {gTabs.map((t) => (
-                        <TabItem
-                          cleanupProtected={cleanup.protectedTabIds.includes(t.id!)}
-                          onToggleCleanupProtection={(id, protect) => { void cleanup.protect('tab', id, protect).catch(() => {}); }}
-                          onProtectSite={url => { void cleanup.update({ protectedSites: [...cleanup.config.protectedSites, new URL(url).hostname] }).catch(() => {}); }}
-                          key={t.id}
-                          tab={t}
-                          isActive={t.id === activeTabId}
-                          isSelected={selectedTabIds.has(t.id!)}
-                          density={settings.density}
-                          onActivate={activateTab}
-                          onClose={closeTab}
-                          onToggleSelect={toggleSelectTab}
-                          onToggleMute={toggleMute}
-                          onTogglePin={togglePin}
-                          onDiscard={discardTab}
-                          onDuplicate={duplicateTab}
-                          onDragStart={handleDragStart}
-                          onDragOver={handleDragOver}
-                          onDrop={handleDrop}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Ungrouped Tabs */}
-            {groupedStructure.ungrouped.length > 0 && (
-              <div className="space-y-0.5 pt-0.5">
-                {groupedStructure.groupItems.length > 0 && (
-                  <div className="text-[12px] font-medium text-[var(--text-medium)] px-2 py-0.5">
-                    未分组标签 ({groupedStructure.ungrouped.length})
-                  </div>
-                )}
-                {groupedStructure.ungrouped.map((t) => (
-                  <TabItem
-                    cleanupProtected={cleanup.protectedTabIds.includes(t.id!)}
-                    onToggleCleanupProtection={(id, protect) => { void cleanup.protect('tab', id, protect).catch(() => {}); }}
-                    onProtectSite={url => { void cleanup.update({ protectedSites: [...cleanup.config.protectedSites, new URL(url).hostname] }).catch(() => {}); }}
-                    key={t.id}
-                    tab={t}
-                    isActive={t.id === activeTabId}
-                    isSelected={selectedTabIds.has(t.id!)}
-                    density={settings.density}
-                    onActivate={activateTab}
-                    onClose={closeTab}
-                    onToggleSelect={toggleSelectTab}
-                    onToggleMute={toggleMute}
-                    onTogglePin={togglePin}
-                    onDiscard={discardTab}
-                    onDuplicate={duplicateTab}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                  />
-                ))}
-              </div>
-            )}
-
-            {filteredTabs.length === 0 && (
-              <div className="p-6 text-center text-[12px] text-[var(--text-medium)]">
-                未找到匹配标签页
-              </div>
-            )}
-          </div>
-        )}
-
-        {!archiveOpen && currentTabType === 'bookmarks' && (
-          <BookmarksView
-            bookmarkTree={bookmarkTree}
-            searchQuery={searchQuery}
-            searchResults={bookmarkResults}
-            expandedFolderIds={expandedFolderIds}
-            onToggleFolder={toggleFolder}
-            onOpenBookmark={openBookmark}
-            onDeleteBookmark={deleteBookmark}
-          />
-        )}
-
-        {!archiveOpen && currentTabType === 'readingList' && (
-          <ReadingListView
-            entries={readingEntries}
-            unreadEntries={unreadEntries}
-            readEntries={readEntries}
-            isSupported={readingListSupported}
-            onAddCurrentTab={handleAddActiveTabToReadingList}
-            onToggleRead={toggleRead}
-            onRemove={removeReadingEntry}
-            onOpen={openReadingEntry}
-          />
-        )}
-      </div>
-
-      {/* Floating Action Bar */}
-      <FloatingActionBar
-        selectedCount={selectedTabIds.size}
-        onGroupSelected={() => groupSelectedTabs('新标签组', 'blue')}
-        onCloseSelected={() => closeTabs(Array.from(selectedTabIds))}
-        onMuteSelected={() => {
-          for (const id of selectedTabIds) toggleMute(id);
-          clearSelection();
-        }}
-        onPinSelected={() => {
-          for (const id of selectedTabIds) togglePin(id);
-          clearSelection();
-        }}
-        onClearSelection={clearSelection}
-      />
-
-      {/* Status Bar */}
-      <StatusBar
-        totalTabs={tabs.length}
-        discardedCount={discardedCount}
-        duplicateCount={duplicates.length}
-        onNewTab={createNewTab}
-        onCleanDuplicates={closeDuplicateTabs}
-      />
-
-      {/* Settings Modal */}
-      <SettingsModal
-        currentWindowId={currentWindowId}
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        settings={settings}
-        error={settingsError}
-        onUpdateSettings={updateSettings}
-        onUpdateAISettings={updateAISettings}
-      />
-    </div>
-  );
+    {notice && <div role={notice.error ? 'alert' : 'status'} className={`shrink-0 flex items-center gap-2 px-3 py-2 border-t-hairline border-[var(--border-subtle)] text-[12px] ${notice.error ? 'bg-[var(--danger-subtle)] text-[var(--danger-text)]' : 'bg-[var(--success-subtle)] text-[var(--success-text)]'}`}>
+      <p className="min-w-0 flex-1 break-words">{notice.message}</p><button type="button" aria-label="关闭操作提示" onClick={() => setNotice(null)} className="icon-button"><X size={14} /></button>
+    </div>}
+    {tabsVisible && <>
+      <UndoToast visible={undoToastVisible} busy={isUndoing} disabled={isGrouping} error={undoError} onUndo={undoGrouping} onDismiss={dismissUndoToast} />
+      <FloatingActionBar selectedCount={selectedTabIds.size}
+        onGroupSelected={() => { void performAction(() => groupSelectedTabs('新标签组', 'blue')); }}
+        onCloseSelected={() => setPendingClose({ ids: [...selectedTabIds], title: `关闭所选 ${selectedTabIds.size} 个标签？`, description: '未保存的内容可能丢失。' })}
+        onMuteSelected={() => { void performAction(async () => { await Promise.all([...selectedTabIds].map(id => toggleMute(id))); clearSelection(); }, '所选标签已静音'); }}
+        onPinSelected={() => { void performAction(async () => { await Promise.all([...selectedTabIds].map(id => togglePin(id))); clearSelection(); }, '所选标签已固定'); }}
+        onClearSelection={clearSelection} />
+      <StatusBar totalTabs={tabs.length} discardedCount={tabs.filter(tab => tab.discarded).length} duplicateCount={duplicates.length}
+        targetAvailable={currentWindowId !== null} onNewTab={() => { void performAction(() => createNewTab()); }}
+        onCleanDuplicates={() => setPendingClose({ ids: duplicates.map(tab => tab.id!), title: `清理 ${duplicates.length} 个重复标签？`, description: '按完整网址识别，保留当前、固定和正在发声的标签。未保存的内容可能丢失。' })} />
+    </>}
+    {pendingClose && <ConfirmDialog title={pendingClose.title} description={pendingClose.description} confirmLabel={`关闭 ${pendingClose.ids.length} 个标签`}
+      onClose={() => setPendingClose(null)} onConfirm={async () => { await closeTabs(pendingClose.ids); setNotice({ message: `已关闭 ${pendingClose.ids.length} 个标签` }); }} />}
+    <SettingsModal currentWindowId={currentWindowId} isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)}
+      settings={settings} error={settingsError} onUpdateSettings={updateSettings} onUpdateAISettings={updateAISettings} />
+  </div>;
 };

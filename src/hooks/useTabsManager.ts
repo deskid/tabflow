@@ -159,160 +159,81 @@ export function useTabsManager() {
     };
   }, [refresh]);
 
-  // Operations
   const activateTab = async (tabId: number) => {
-    try {
-      await chrome.tabs.update(tabId, { active: true });
-      if (currentWindowId !== null) await chrome.windows.update(currentWindowId, { focused: true });
-      setActiveTabId(tabId);
-    } catch (e) {
-      console.warn('Activate tab error:', e);
-    }
-  };
-
-  const closeTab = async (tabId: number) => {
-    try {
-      await chrome.tabs.remove(tabId);
-      setSelectedTabIds((prev) => {
-        const next = new Set(prev);
-        next.delete(tabId);
-        return next;
-      });
-    } catch (e) {
-      console.warn('Close tab error:', e);
-    }
+    await chrome.tabs.update(tabId, { active: true });
+    if (currentWindowId !== null) await chrome.windows.update(currentWindowId, { focused: true });
+    setActiveTabId(tabId);
   };
 
   const closeTabs = async (tabIds: number[]) => {
-    if (tabIds.length === 0) return;
-    try {
-      await chrome.tabs.remove(tabIds);
-      setSelectedTabIds((prev) => {
-        const next = new Set(prev);
-        for (const id of tabIds) next.delete(id);
-        return next;
-      });
-    } catch (e) {
-      console.warn('Close tabs error:', e);
-    }
+    if (!tabIds.length) return;
+    await chrome.tabs.remove(tabIds);
+    setSelectedTabIds(previous => new Set([...previous].filter(id => !tabIds.includes(id))));
   };
 
-  const createNewTab = async () => {
-    if (currentWindowId === null) return;
-    try {
-      await chrome.tabs.create({ windowId: currentWindowId, active: true });
-      await chrome.windows.update(currentWindowId, { focused: true });
-    } catch (e) {
-      console.warn('Create tab error:', e);
-    }
+  const closeTab = (tabId: number) => closeTabs([tabId]);
+
+  const createNewTab = async (groupId?: number) => {
+    if (currentWindowId === null) throw new Error('来源窗口不可用，请从浏览器窗口重新打开 TabFlow。');
+    if (groupId !== undefined) await chrome.tabGroups.get(groupId);
+    const tab = await chrome.tabs.create({ windowId: currentWindowId, active: true });
+    if (groupId !== undefined) await chrome.tabs.group({ groupId, tabIds: [tab.id!] });
+    await chrome.windows.update(currentWindowId, { focused: true });
   };
 
-  const toggleMute = async (tabId: number, currentMuted?: boolean) => {
-    try {
-      await chrome.tabs.update(tabId, { muted: !currentMuted });
-    } catch (e) {
-      console.warn('Toggle mute error:', e);
-    }
+  const toggleMute = async (tabId: number, currentMuted = false) => {
+    await chrome.tabs.update(tabId, { muted: !currentMuted });
   };
 
-  const togglePin = async (tabId: number, currentPinned?: boolean) => {
-    try {
-      await chrome.tabs.update(tabId, { pinned: !currentPinned });
-    } catch (e) {
-      console.warn('Toggle pin error:', e);
-    }
+  const togglePin = async (tabId: number, currentPinned = false) => {
+    await chrome.tabs.update(tabId, { pinned: !currentPinned });
+    if (!currentPinned) setSelectedTabIds(previous => new Set([...previous].filter(id => id !== tabId)));
   };
 
   const discardTab = async (tabId: number) => {
-    try {
-      if (chrome.tabs.discard) {
-        await chrome.tabs.discard(tabId);
-        refresh();
-      }
-    } catch (e) {
-      console.warn('Discard tab error:', e);
-    }
+    await chrome.tabs.discard(tabId);
+    await refresh();
   };
 
-  const duplicateTab = async (tabId: number) => {
-    try {
-      await chrome.tabs.duplicate(tabId);
-    } catch (e) {
-      console.warn('Duplicate tab error:', e);
-    }
-  };
+  const duplicateTab = async (tabId: number) => { await chrome.tabs.duplicate(tabId); };
 
   const moveTab = async (tabId: number, newIndex: number) => {
-    try {
-      await chrome.tabs.move(tabId, { index: newIndex });
-      refresh();
-    } catch (e) {
-      console.warn('Move tab error:', e);
-    }
+    await chrome.tabs.move(tabId, { index: newIndex });
+    await refresh();
   };
 
   const toggleGroupCollapse = async (groupId: number, currentCollapsed: boolean) => {
-    try {
-      await chrome.tabGroups.update(groupId, { collapsed: !currentCollapsed });
-      setGroups((prev) => {
-        const next = new Map(prev);
-        const g = next.get(groupId);
-        if (g) next.set(groupId, { ...g, collapsed: !currentCollapsed });
-        return next;
-      });
-    } catch (e) {
-      console.warn('Toggle group collapse error:', e);
-    }
+    await chrome.tabGroups.update(groupId, { collapsed: !currentCollapsed });
+    await refresh();
   };
 
   const updateGroup = async (groupId: number, updates: { title?: string; color?: ChromeGroupColor }) => {
-    try {
-      await chrome.tabGroups.update(groupId, updates);
-      refresh();
-    } catch (e) {
-      console.warn('Update group error:', e);
-    }
+    await chrome.tabGroups.update(groupId, updates);
+    await refresh();
   };
 
   const closeGroup = async (groupId: number) => {
-    const groupTabs = tabs.filter((t) => t.groupId === groupId && t.id !== undefined);
-    const ids = groupTabs.map((t) => t.id!);
-    await closeTabs(ids);
+    await closeTabs(tabs.filter(tab => tab.groupId === groupId).map(tab => tab.id!));
   };
 
   const ungroupTabs = async (tabIds: number[]) => {
-    if (tabIds.length === 0) return;
-    try {
-      await chrome.tabs.ungroup(tabIds as [number, ...number[]]);
-      refresh();
-    } catch (e) {
-      console.warn('Ungroup error:', e);
-    }
+    if (!tabIds.length) return;
+    await chrome.tabs.ungroup(tabIds as [number, ...number[]]);
+    await refresh();
   };
 
   const ungroupGroup = async (groupId: number) => {
-    const groupTabs = tabs.filter((t) => t.groupId === groupId && t.id !== undefined);
-    const ids = groupTabs.map((t) => t.id!);
-    await ungroupTabs(ids);
+    await ungroupTabs(tabs.filter(tab => tab.groupId === groupId).map(tab => tab.id!));
   };
 
-  const groupSelectedTabs = async (title?: string, color?: ChromeGroupColor) => {
+  const groupSelectedTabs = async (title = '新建分组', color: ChromeGroupColor = 'blue') => {
     const ids = Array.from(selectedTabIds);
-    if (ids.length === 0) return;
-    try {
-      const groupId = await chrome.tabs.group({ tabIds: ids as [number, ...number[]] });
-      if (title || color) {
-        await chrome.tabGroups.update(groupId, {
-          title: title || '新建分组',
-          color: color || 'blue',
-          collapsed: false,
-        });
-      }
-      setSelectedTabIds(new Set());
-      refresh();
-    } catch (e) {
-      console.warn('Group selected tabs error:', e);
-    }
+    if (!ids.length) return;
+    if (currentWindowId === null) throw new Error('来源窗口不可用，请从浏览器窗口重新打开 TabFlow。');
+    const groupId = await chrome.tabs.group({ createProperties: { windowId: currentWindowId }, tabIds: ids as [number, ...number[]] });
+    await chrome.tabGroups.update(groupId, { title, color, collapsed: false });
+    setSelectedTabIds(new Set());
+    await refresh();
   };
 
   // Group by Domain
@@ -418,27 +339,16 @@ export function useTabsManager() {
     }
   };
 
-  // Close Duplicates
   const findDuplicates = (): chrome.tabs.Tab[] => {
-    const urlSet = new Set<string>();
-    const dupes: chrome.tabs.Tab[] = [];
-    for (const t of tabs) {
-      if (!t.url || t.url.startsWith('chrome://')) continue;
-      if (urlSet.has(t.url)) {
-        dupes.push(t);
-      } else {
-        urlSet.add(t.url);
-      }
-    }
-    return dupes;
-  };
-
-  const closeDuplicateTabs = async () => {
-    const dupes = findDuplicates();
-    const ids = dupes.map((d) => d.id!).filter((id) => id !== undefined);
-    if (ids.length > 0) {
-      await closeTabs(ids);
-    }
+    const protectedTab = (tab: chrome.tabs.Tab) => Boolean(tab.pinned || tab.active || tab.audible);
+    const ordered = [...tabs].sort((a, b) => Number(protectedTab(b)) - Number(protectedTab(a)));
+    const seen = new Set<string>();
+    return ordered.filter(tab => {
+      if (!tab.url || !/^https?:\/\//.test(tab.url)) return false;
+      const duplicate = seen.has(tab.url);
+      seen.add(tab.url);
+      return duplicate && !protectedTab(tab);
+    });
   };
 
   // Multi-selection helpers
@@ -500,7 +410,6 @@ export function useTabsManager() {
     groupWithAI,
     undoGrouping,
     findDuplicates,
-    closeDuplicateTabs,
     toggleSelectTab,
     selectRange,
     clearSelection,

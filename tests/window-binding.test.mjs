@@ -12,6 +12,7 @@ export const useState = (...args) => globalThis.__windowRunner.useState(...args)
 export const useRef = (...args) => globalThis.__windowRunner.useRef(...args);
 export const useEffect = (...args) => globalThis.__windowRunner.useEffect(...args);
 export const useCallback = (...args) => globalThis.__windowRunner.useCallback(...args);
+export const useMemo = (...args) => globalThis.__windowRunner.useMemo(...args);
 `);
 const groupingURL = dataURL(`
 export const planGroupByDomain = (...args) => globalThis.__windowGrouping.plan(...args);
@@ -39,6 +40,7 @@ function runner(renderHook) {
     useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], (next) => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback(fn, deps) { const i = cursor++; if (changed(slots[i]?.deps, deps)) slots[i] = { fn, deps }; return slots[i].fn; },
+    useMemo(fn, deps) { const i = cursor++; if (changed(slots[i]?.deps, deps)) slots[i] = { value: fn(), deps }; return slots[i].value; },
     useEffect(fn, deps) { const i = cursor++; if (changed(slots[i], deps)) { slots[i] = deps; effects.push(() => { cleanups[i]?.(); cleanups[i] = fn(); }); } },
     render() { globalThis.__windowRunner = instance; cursor = 0; const result = renderHook(); effects.splice(0).forEach((fn) => fn()); return result; },
     stop() { cleanups.forEach((fn) => fn?.()); },
@@ -55,7 +57,7 @@ function browser() {
     tabs: { query: async (query) => { queries.push(query); return tabs.filter((tab) => tab.windowId === query.windowId); }, create: async (details) => { creates.push(details); }, update: async () => {}, onUpdated: event(), onCreated: event(), onRemoved: event(), onMoved: event(), onActivated: event(), onAttached: event(), onDetached: event() },
     tabGroups: { query: async () => [], onCreated: event(), onUpdated: event(), onRemoved: event(), onMoved: event() },
     bookmarks: { getTree: async () => [], onCreated: event(), onRemoved: event(), onChanged: event(), onMoved: event() },
-    readingList: { query: async () => [], onEntryAdded: event(), onEntryRemoved: event(), onEntryUpdated: event() },
+    readingList: { query: async () => [], updateEntry: async () => {}, onEntryAdded: event(), onEntryRemoved: event(), onEntryUpdated: event() },
   };
   globalThis.__windowGrouping = { plan: () => [{ name: 'Work', color: 'blue', tabIds: [1, 2] }], execute: async () => ({ originalTabState: [], createdGroupIds: [100] }), undo: async () => {} };
   return { windows, tabs, queries, creates, focuses };
@@ -153,7 +155,7 @@ test('bookmark and reading-list navigation open in the managed source window', a
   const b = browser(); const bookmarks = runner(() => useBookmarks(7)); const reading = runner(() => useReadingList(7));
   try {
     await bookmarks.render().openBookmark('https://book.example');
-    await reading.render().openEntry('https://read.example');
+    await reading.render().openEntry({ title: 'Read', url: 'https://read.example', hasBeenRead: false });
     assert.deepEqual(b.creates.map((details) => details.windowId), [7, 7]);
     assert.deepEqual(b.focuses, [7, 7]);
   } finally { bookmarks.stop(); reading.stop(); }

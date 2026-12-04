@@ -1,8 +1,15 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>TabFlow ChatGPT 授权</title></head>
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>TabFlow ChatGPT 授权</title><link rel="stylesheet" href="/src/index.css" /></head>
   <body>
-    <main><h1>TabFlow ChatGPT 授权</h1><p id="oauth-status" role="status">正在验证授权，请保持原扩展页面打开。</p><p>请保持原 TabFlow 界面打开，验证结果将在那里显示。</p></main>
+    <main class="min-h-dvh grid place-items-center p-6">
+      <section class="w-full max-w-md rounded-lg border-hairline border-[var(--border-subtle)] bg-[var(--surface-subtle)] p-6">
+        <div class="flex items-center gap-2 mb-4"><img src="/icons/icon48.png" alt="" width="24" height="24" /><span class="text-[14px] font-semibold">TabFlow</span></div>
+        <h1 class="text-[16px] font-semibold">ChatGPT 授权</h1>
+        <p id="oauth-status" role="status" class="mt-3 text-[13px] leading-relaxed text-[var(--text-medium)]">正在验证授权，请稍候…</p>
+        <a href="options.html" target="_blank" class="inline-flex items-center min-h-9 mt-4 text-[13px] text-[var(--accent-text)] underline underline-offset-4">打开 TabFlow 设置</a>
+      </section>
+    </main>
     <script type="module" src="/src/oauth/index.ts"></script>
   </body>
 </html>

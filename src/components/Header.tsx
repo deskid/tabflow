@@ -11,6 +11,10 @@ interface HeaderProps {
   groupingLabel?: string;
   targetAvailable?: boolean;
   onOpenArchive?: () => void;
+  searchLabel: string;
+  showSearch?: boolean;
+  showGrouping?: boolean;
+  archiveOpen?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,29 +27,35 @@ export const Header: React.FC<HeaderProps> = ({
   groupingLabel,
   targetAvailable = true,
   onOpenArchive,
+  searchLabel,
+  showSearch = true,
+  showGrouping = true,
+  archiveOpen = false,
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Global shortcut to focus search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'p')) && document.activeElement !== searchInputRef.current) {
+      if (e.defaultPrevented || e.isComposing || e.altKey || document.querySelector('dialog[open], :popover-open')) return;
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input, textarea, select'))) return;
+      if ((e.key === '/' && !e.metaKey && !e.ctrlKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p')) {
+        const input = showSearch ? searchInputRef.current : document.querySelector<HTMLInputElement>('[aria-label="搜索归档"]');
+        if (!input) return;
         e.preventDefault();
-        searchInputRef.current?.focus();
+        input.focus();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [showSearch]);
 
   return (
-    <div className="shrink-0 p-2.5 pb-2 border-b-hairline border-[var(--border-subtle)] bg-[var(--app-bg)]">
-      {/* Top Bar: Title & Primary Actions */}
-      <div className="flex items-center justify-between mb-2">
+    <header className="shrink-0 p-2.5 pb-2 border-b-hairline border-[var(--border-subtle)] bg-[var(--app-bg)]">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${showSearch ? 'mb-2' : ''}`}>
         <div className="flex items-center gap-1.5">
           <img
             src={chrome.runtime.getURL ? chrome.runtime.getURL("icons/icon48.png") : "icons/icon48.png"}
-            alt="TabFlow"
+            alt=""
             className="w-5 h-5 rounded-md shrink-0 shadow-2xs"
           />
           <span className="font-semibold text-[14px] text-[var(--text-high)] tracking-tight">
@@ -54,65 +64,68 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1">
-          <button
+          {showGrouping && <button
             type="button"
             disabled={isGrouping || !targetAvailable}
             onClick={onTriggerAI}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--surface)] hover:bg-[var(--surface-hover)] border-hairline border-[var(--border-subtle)] text-[var(--accent-text)] text-[12px] font-medium transition-colors duration-200 ease-out disabled:opacity-60"
+            className="flex items-center gap-1.5 min-h-8 px-2 rounded-md bg-[var(--accent-subtle)] hover:bg-[var(--surface-hover)] border-hairline border-[var(--accent-border)] text-[var(--accent-text)] text-[12px] font-medium transition-colors duration-200 ease-out disabled:opacity-60"
             title="使用当前分类引擎整理标签页"
             aria-busy={isGrouping}
           >
             <Sparkles size={12} className={isGrouping ? 'animate-spin' : ''} />
             <span>{isGrouping ? (groupingLabel || '整理中') : '智能分组'}</span>
-          </button>
+          </button>}
 
-          {/* Standalone Window Detach */}
           <button
             type="button"
             onClick={onOpenStandalone}
             disabled={!targetAvailable}
             title="独立窗口打开"
-            className="p-1 rounded-md hover:bg-[var(--surface-hover)] text-[var(--text-medium)] hover:text-[var(--text-high)] transition-colors duration-150 ease-out"
+            aria-label="独立窗口打开"
+            className="icon-button"
           >
             <ExternalLink size={14} />
           </button>
 
-          {/* Settings */}
           <button type="button" onClick={onOpenArchive} title="归档记录" aria-label="归档记录"
-            className="p-1 rounded-md hover:bg-[var(--surface-hover)] text-[var(--text-medium)]"><Archive size={14} /></button>
+            aria-pressed={archiveOpen} className={`icon-button ${archiveOpen ? 'bg-[var(--accent-subtle)] text-[var(--accent-text)]' : ''}`}><Archive size={14} /></button>
           <button
             type="button"
             onClick={onOpenSettings}
             title="设置"
-            className="p-1 rounded-md hover:bg-[var(--surface-hover)] text-[var(--text-medium)] hover:text-[var(--text-high)] transition-colors duration-150 ease-out"
+            aria-label="设置"
+            className="icon-button"
           >
             <Settings size={14} />
           </button>
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="relative flex items-center">
+      {showSearch && <search aria-label={searchLabel} className="relative flex items-center">
         <Search size={14} className="absolute left-2.5 text-[var(--text-low)] pointer-events-none shrink-0" />
         <input
           ref={searchInputRef}
-          type="text"
+          type="search"
+          aria-label={searchLabel}
+          autoComplete="off"
+          spellCheck={false}
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               onSearchChange('');
-              searchInputRef.current?.blur();
+              e.stopPropagation();
             }
           }}
-          placeholder="搜索标签页、书签"
-          className="w-full pl-8 pr-8 py-1 rounded-md bg-[var(--surface)] border-hairline border-transparent focus:border-[var(--accent-border)] text-[13px] text-[var(--text-high)] placeholder-[var(--text-low)] outline-none transition-colors duration-200 ease-out"
+          placeholder={searchLabel}
+          className="w-full min-h-9 pl-8 pr-9 py-1.5 rounded-md bg-[var(--surface)] border-hairline border-[var(--border-subtle)] focus:border-[var(--accent-border)] text-[13px] text-[var(--text-high)] placeholder-[var(--text-medium)] transition-colors duration-200 ease-out"
         />
         {searchQuery ? (
           <button
             type="button"
-            onClick={() => onSearchChange('')}
-            className="absolute right-2 p-0.5 rounded text-[var(--text-medium)] hover:text-[var(--text-high)]"
+            onClick={() => { onSearchChange(''); searchInputRef.current?.focus(); }}
+            aria-label="清空搜索"
+            className="icon-button absolute right-1"
           >
             <X size={13} />
           </button>
@@ -121,7 +134,7 @@ export const Header: React.FC<HeaderProps> = ({
             /
           </span>
         )}
-      </div>
-    </div>
+      </search>}
+    </header>
   );
 };

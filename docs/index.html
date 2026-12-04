@@ -8,16 +8,17 @@
   <style>
     :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; line-height: 1.8; }
     body { max-width: 760px; margin: 64px auto; padding: 0 24px; }
-    a { color: #356ed4; text-underline-offset: 3px; }
-    a:focus-visible { outline: 3px solid #7cb6ff; outline-offset: 4px; }
-    @media (prefers-color-scheme: dark) { a { color: #9ac5ff; } }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0; }
+    a { color: #0d74ce; text-underline-offset: 3px; }
+    a:focus-visible { outline: 2px solid #0090ff; outline-offset: 4px; }
+    @media (prefers-color-scheme: dark) { a { color: #70b8ff; } }
   </style>
 </head>
 <body>
   <main>
     <h1>TabFlow</h1>
-    <p>在 Chrome 侧边栏或独立窗口管理标签与原生分组，整合书签和稍后读。1.1.0 新安装默认使用本地规则，可选模型能力按需配置。</p>
-    <p><a href="privacy.html">隐私与数据说明</a> · <a href="https://github.com/deskid/tabflow">项目源码与安装说明</a> · <a href="https://github.com/deskid/tabflow/issues">问题反馈</a></p>
+    <p>在 Chrome 侧边栏或独立窗口管理标签、分组、书签和稍后读。默认使用本地规则，可按需配置 AI。闲置标签归档默认关闭，可在设置中开启。</p>
+    <nav aria-label="相关链接"><a href="privacy.html">隐私与数据说明</a><a href="https://github.com/deskid/tabflow">项目源码与安装说明</a><a href="https://github.com/deskid/tabflow/issues">问题反馈</a></nav>
     <p>个人开发者：deskid。联系邮箱：<a href="mailto:deskidzhou@gmail.com">deskidzhou@gmail.com</a>。</p>
   </main>
 </body>

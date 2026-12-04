@@ -32,6 +32,7 @@ export function CleanupSettings({ cleanup, currentModel, onManage }: {
         </SelectField>
         <button type="button" role="switch" aria-label="自动清理" aria-checked={config.enabled}
           disabled={!cleanup.loaded || busy || !config.enabled && !canEnable}
+          aria-describedby={!canEnable ? `${id}-engine-hint` : undefined}
           title={!canEnable ? '请在下方选择 AI 引擎，或切换为按时间清理' : undefined}
           onClick={() => update({ enabled: !config.enabled })}
           className={`w-9 h-5 rounded-full p-0.5 flex items-center shrink-0 disabled:opacity-50 ${config.enabled ? 'bg-[var(--accent-solid)] justify-end' : 'bg-[var(--border-interactive)] justify-start'}`}>
@@ -39,6 +40,8 @@ export function CleanupSettings({ cleanup, currentModel, onManage }: {
         </button>
       </div>
     </div>
+
+    {!canEnable && <p id={`${id}-engine-hint`} className="px-2.5 pb-2.5 text-[12px] text-[var(--text-medium)]">请先选择可用的 AI 引擎，或切换为按时间清理。</p>}
 
     <fieldset aria-label={config.mode === 'ai' ? '清理策略' : '闲置时长'} className="grid grid-cols-3 gap-1.5 px-2.5 pb-2.5">
       <legend className="sr-only">{config.mode === 'ai' ? '清理策略' : '闲置时长'}</legend>

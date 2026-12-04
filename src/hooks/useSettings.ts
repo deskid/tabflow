@@ -46,9 +46,11 @@ export function useSettings() {
 
   useEffect(() => {
     const root = document.documentElement;
-    const isDark = settings.theme === 'dark' ||
-      (settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    root.classList.toggle('dark', isDark);
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = () => root.classList.toggle('dark', settings.theme === 'dark' || settings.theme === 'system' && media.matches);
+    applyTheme();
+    media.addEventListener('change', applyTheme);
+    return () => media.removeEventListener('change', applyTheme);
   }, [settings.theme]);
 
   return { settings, loaded, error, updateSettings, updateAISettings };

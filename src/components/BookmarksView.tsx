@@ -1,126 +1,64 @@
-import React from 'react';
-import { Folder, FolderOpen, ChevronRight, ChevronDown, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Bookmark, Folder, FolderOpen, ChevronRight, ChevronDown, Trash2 } from 'lucide-react';
 import { FaviconImage } from './FaviconImage';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface BookmarksViewProps {
   bookmarkTree: chrome.bookmarks.BookmarkTreeNode[];
   searchQuery: string;
   searchResults: chrome.bookmarks.BookmarkTreeNode[];
   expandedFolderIds: Set<string>;
+  loaded: boolean;
+  error: string;
+  onClearSearch: () => void;
   onToggleFolder: (folderId: string) => void;
-  onOpenBookmark: (url: string, newTab?: boolean) => void;
-  onDeleteBookmark: (id: string) => void;
+  onOpenBookmark: (url: string) => void;
+  onDeleteBookmark: (id: string) => Promise<void>;
 }
 
 export const BookmarksView: React.FC<BookmarksViewProps> = ({
-  bookmarkTree,
-  searchQuery,
-  searchResults,
-  expandedFolderIds,
-  onToggleFolder,
-  onOpenBookmark,
-  onDeleteBookmark,
+  bookmarkTree, searchQuery, searchResults, expandedFolderIds, loaded, error, onClearSearch, onToggleFolder, onOpenBookmark, onDeleteBookmark,
 }) => {
-  if (searchQuery.trim()) {
-    if (searchResults.length === 0) {
-      return (
-        <div className="p-6 text-center text-[12px] text-[var(--text-medium)]">
-          未找到匹配书签
-        </div>
-      );
-    }
-    return (
-      <div className="p-1 space-y-0.5">
-        {searchResults.map((item) => (
-          <div
-            key={item.id}
-            onClick={() => item.url && onOpenBookmark(item.url)}
-            className="group flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[var(--surface-hover)] cursor-pointer text-[13px] text-[var(--text-high)] transition-colors duration-150 ease-out"
-          >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <FaviconImage url={item.url} size={15} />
-              <span className="truncate">{item.title || item.url}</span>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteBookmark(item.id);
-              }}
-              className="opacity-0 group-hover:opacity-100 p-0.5 text-[var(--text-medium)] hover:text-[var(--danger-text)] transition-opacity duration-150 ease-out"
-            >
-              <Trash2 size={12} />
-            </button>
-          </div>
-        ))}
+  const [pendingDelete, setPendingDelete] = useState<chrome.bookmarks.BookmarkTreeNode | null>(null);
+  const searching = Boolean(searchQuery.trim());
+  const renderBookmark = (node: chrome.bookmarks.BookmarkTreeNode, depth = 0) => (
+    <div key={node.id} className="group flex items-center gap-1 min-h-10 pr-1 rounded-md hover:bg-[var(--surface)]"
+      style={{ paddingLeft: `${Math.min(depth, 6) * 10 + 8}px` }}>
+      <button type="button" onClick={() => onOpenBookmark(node.url!)} aria-label={`打开书签：${node.title || node.url}`}
+        title={`${node.title}\n${node.url}`} className="flex items-center gap-2 min-w-0 flex-1 py-2 rounded text-left text-[13px] text-[var(--text-high)]">
+        <FaviconImage url={node.url} size={15} /><span className="truncate">{node.title || node.url}</span>
+      </button>
+      <button type="button" onClick={() => setPendingDelete(node)} title="删除书签" aria-label={`删除书签：${node.title || node.url}`}
+        className="icon-button row-action hover:!text-[var(--danger-text)]"><Trash2 size={14} /></button>
+    </div>
+  );
+  const renderNodes = (nodes: chrome.bookmarks.BookmarkTreeNode[], depth = 0): React.ReactNode => nodes.map(node => {
+    if (node.url) return renderBookmark(node, depth);
+    if (node.id === '0') return node.children ? renderNodes(node.children, depth) : null;
+    const expanded = expandedFolderIds.has(node.id);
+    return <div key={node.id}>
+      <button type="button" onClick={() => onToggleFolder(node.id)} aria-expanded={expanded} aria-controls={`folder-${node.id}`}
+        style={{ paddingLeft: `${Math.min(depth, 6) * 10 + 6}px` }}
+        className="w-full flex items-center gap-1.5 min-h-9 pr-2 rounded-md hover:bg-[var(--surface)] text-[13px] font-medium text-[var(--text-high)] text-left">
+        {expanded ? <ChevronDown size={14} className="shrink-0 text-[var(--text-medium)]" /> : <ChevronRight size={14} className="shrink-0 text-[var(--text-medium)]" />}
+        {expanded ? <FolderOpen size={15} className="shrink-0 text-[var(--warning-text)]" /> : <Folder size={15} className="shrink-0 text-[var(--warning-text)]" />}
+        <span className="truncate flex-1">{node.title || '书签文件夹'}</span><span className="text-[12px] font-normal text-[var(--text-medium)]">{node.children?.length ?? 0}</span>
+      </button>
+      <div id={`folder-${node.id}`} hidden={!expanded}>
+        {expanded && (node.children?.length ? renderNodes(node.children, depth + 1) : <p className="pl-9 py-2 text-[12px] text-[var(--text-medium)]">此文件夹为空</p>)}
       </div>
-    );
-  }
+    </div>;
+  });
 
-  const renderNodes = (nodes: chrome.bookmarks.BookmarkTreeNode[], depth = 0): React.ReactNode => {
-    return nodes.map((node) => {
-      const isFolder = !node.url;
-      const isExpanded = expandedFolderIds.has(node.id);
-
-      if (isFolder) {
-        if (node.id === '0') {
-          return node.children ? renderNodes(node.children, depth) : null;
-        }
-
-        return (
-          <div key={node.id} className="select-none">
-            <div
-              onClick={() => onToggleFolder(node.id)}
-              style={{ paddingLeft: `${depth * 10 + 6}px` }}
-              className="flex items-center gap-1.5 py-1 pr-1.5 rounded-md hover:bg-[var(--surface-hover)] cursor-pointer text-[12px] font-medium text-[var(--text-high)] transition-colors duration-150 ease-out"
-            >
-              <span className="text-[var(--text-medium)] flex items-center shrink-0">
-                {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              </span>
-              <span className="text-[var(--amber-9)] flex items-center shrink-0">
-                {isExpanded ? <FolderOpen size={13} /> : <Folder size={13} />}
-              </span>
-              <span className="truncate flex-1">{node.title || '书签文件夹'}</span>
-              {node.children && (
-                <span className="text-[12px] text-[var(--text-medium)] font-normal shrink-0">
-                  ({node.children.length})
-                </span>
-              )}
-            </div>
-
-            {isExpanded && node.children && (
-              <div>{renderNodes(node.children, depth + 1)}</div>
-            )}
-          </div>
-        );
-      }
-
-      return (
-        <div
-          key={node.id}
-          onClick={() => node.url && onOpenBookmark(node.url)}
-          style={{ paddingLeft: `${depth * 10 + 18}px` }}
-          className="group flex items-center justify-between py-1 pr-1.5 rounded-md hover:bg-[var(--surface-hover)] cursor-pointer text-[13px] text-[var(--text-medium)] hover:text-[var(--text-high)] transition-colors duration-150 ease-out"
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <FaviconImage url={node.url} size={14} />
-            <span className="truncate">{node.title || node.url}</span>
-          </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDeleteBookmark(node.id);
-            }}
-            title="删除"
-            className="opacity-0 group-hover:opacity-100 p-0.5 text-[var(--text-medium)] hover:text-[var(--danger-text)] transition-opacity duration-150 ease-out"
-          >
-            <Trash2 size={12} />
-          </button>
-        </div>
-      );
-    });
-  };
-
-  return <div className="p-1 space-y-0.5">{renderNodes(bookmarkTree)}</div>;
+  return <div className="py-1">
+    {error ? <p role="alert" className="p-3 text-[12px] text-[var(--danger-text)]">{error}</p> : !loaded ? <p role="status" className="p-6 text-center text-[13px] text-[var(--text-medium)]">正在加载书签…</p> : searching ? <>
+      <p role="status" className="px-2 py-2 text-[12px] text-[var(--text-medium)]">找到 {searchResults.length} 个书签</p>
+      {searchResults.length ? searchResults.map(node => renderBookmark(node)) : <div className="p-6 text-center text-[13px] text-[var(--text-medium)]">
+        <Bookmark size={24} className="mx-auto mb-3" /><p>未找到匹配书签</p>
+        <button type="button" onClick={onClearSearch} className="mt-2 px-2 text-[var(--accent-text)]">清空搜索</button>
+      </div>}
+    </> : renderNodes(bookmarkTree)}
+    {pendingDelete && <ConfirmDialog title="删除书签？" description={`“${pendingDelete.title || pendingDelete.url}”将从 Chrome 书签中删除。TabFlow 无法撤销此操作。`}
+      confirmLabel="删除书签" onConfirm={() => onDeleteBookmark(pendingDelete.id)} onClose={() => setPendingDelete(null)} />}
+  </div>;
 };

@@ -8,16 +8,17 @@ const OptionsPage: React.FC = () => {
   const { settings, updateSettings, updateAISettings, error } = useSettings();
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+    <main className="h-dvh bg-[var(--app-bg)] sm:p-4">
       <SettingsModal
         isOpen={true}
-        onClose={() => window.close()}
+        variant="page"
+        onClose={() => { void chrome.tabs.getCurrent().then(tab => { if (tab?.id) return chrome.tabs.remove(tab.id); }); }}
         settings={settings}
         error={error}
         onUpdateSettings={updateSettings}
         onUpdateAISettings={updateAISettings}
       />
-    </div>
+    </main>
   );
 };
 

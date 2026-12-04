@@ -199,7 +199,7 @@ async function handleAutoGroupNewTab(tabId: number) {
           if (current.windowId !== windowId || !await freshTab(tabId, windowId, url)) return;
           await chrome.tabs.group({ tabIds: [tabId], groupId: current.id });
         } else {
-          const groupId = await chrome.tabs.group({ tabIds: [tabId] });
+          const groupId = await chrome.tabs.group({ createProperties: { windowId }, tabIds: [tabId] });
           await chrome.tabGroups.update(groupId, { title: proposal.name, color: proposal.color, collapsed: false });
         }
         return;
@@ -230,7 +230,7 @@ async function handleAutoGroupNewTab(tabId: number) {
     if (peer?.id !== undefined && await freshTab(peer.id, windowId, peer.url ?? '')) tabIds.push(peer.id);
     // The last check is deliberately after every asynchronous preparation step.
     if (!await freshTab(tabId, windowId, url)) return;
-    const newGroupId = await chrome.tabs.group({ tabIds });
+    const newGroupId = await chrome.tabs.group({ createProperties: { windowId }, tabIds });
     await chrome.tabGroups.update(newGroupId, {
       title: tabIds.length > 1 ? formatDomainName(host) : category?.name ?? formatDomainName(host),
       color: tabIds.length > 1 ? pickColorByHost(host) : category?.color ?? pickColorByHost(host),

@@ -44,13 +44,13 @@ function planAccountLabel(account: ChatGPTPlanAccount, accounts: ChatGPTPlanAcco
   if (!duplicated) return identity;
   const label = accounts.find((item) => item.id === account.id)?.label ?? account.label;
   const registration = /注册\s*([1-9]\d*)\s*$/u.exec(label);
-  if (registration) return `${identity} · 账户${registration[1]}`;
+  if (registration) return `${identity}（账户 ${registration[1]}）`;
   // Hash the registration ID instead of displaying client/subject identifiers.
   let suffix = 2166136261;
   for (let index = 0; index < account.id.length; index++) {
     suffix = Math.imul(suffix ^ account.id.charCodeAt(index), 16777619);
   }
-  return `${identity} · 账户 ${(suffix >>> 0).toString(36).padStart(7, '0')}`;
+  return `${identity}（账户 ${(suffix >>> 0).toString(36).padStart(7, '0')}）`;
 }
 
 function ChatGPTPlanSettings({ model, onUpdate }: Pick<Props, 'onUpdate'> & { model: string }) {
@@ -193,7 +193,7 @@ function ChatGPTPlanSettings({ model, onUpdate }: Pick<Props, 'onUpdate'> & { mo
               {accountLabel.charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text-high)]" title={accountLabel}>{accountLabel}</span>
-            <span role="status" className="flex shrink-0 items-center gap-1 text-[11px] text-[var(--text-medium)]">
+            <span role="status" className="flex shrink-0 items-center gap-1 text-[12px] text-[var(--text-medium)]">
               {pending ? <LoaderCircle size={12} className="animate-spin" />
                 : <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${authorized ? 'bg-[var(--success-text)]' : 'bg-[var(--text-low)]'}`} />}
               {pending === 'signin' ? '授权中' : pending === 'signout' ? '退出中' : authorized ? '已连接' : '需授权'}
@@ -379,7 +379,7 @@ export function AIProviderSettings({ active, settings, onUpdate }: Props) {
       if (copyTimer.current) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard may be unavailable in restricted contexts; text remains selectable.
+      setError('复制失败，请选中命令后手动复制。');
     }
   };
 
@@ -394,10 +394,11 @@ export function AIProviderSettings({ active, settings, onUpdate }: Props) {
     <section className="space-y-3">
       <div>
         <label htmlFor="ai-provider" className="block mb-1.5 text-[12px] font-medium text-[var(--text-medium)]">AI 引擎</label>
-        <SelectField id="ai-provider" name="ai-provider" value={provider}
+        <SelectField id="ai-provider" name="ai-provider" value={provider} aria-describedby="ai-provider-scope"
           onChange={(event) => onUpdate({ provider: event.target.value as AISettings['provider'] })}>
           {PROVIDERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
         </SelectField>
+        <p id="ai-provider-scope" className="mt-1.5 text-[12px] text-[var(--text-medium)]">手动分组、自动归类与 AI 清理共用此引擎。</p>
       </div>
 
       {provider === 'chrome_builtin' && <BuiltinModelStatus />}

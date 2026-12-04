@@ -10,105 +10,64 @@ export interface ReadingEntry {
 
 export function useReadingList(targetWindowId?: number | null) {
   const [entries, setEntries] = useState<ReadingEntry[]>([]);
-  const [unreadEntries, setUnreadEntries] = useState<ReadingEntry[]>([]);
-  const [readEntries, setReadEntries] = useState<ReadingEntry[]>([]);
   const [isSupported, setIsSupported] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState('');
 
   const refresh = useCallback(async () => {
-    if (!chrome.readingList || !chrome.readingList.query) {
-      setIsSupported(false);
+    if (!chrome.readingList?.query) {
+      setIsSupported(false); setLoaded(true);
       return;
     }
     try {
-      const items = (await chrome.readingList.query({})) as unknown as ReadingEntry[];
-      setEntries(items);
-      setUnreadEntries(items.filter((item) => !item.hasBeenRead));
-      setReadEntries(items.filter((item) => item.hasBeenRead));
-    } catch (e) {
-      console.warn('Query reading list failed:', e);
-    }
+      setEntries(await chrome.readingList.query({}));
+      setError('');
+    } catch {
+      setError('稍后读读取失败，请重新打开 TabFlow。');
+    } finally { setLoaded(true); }
   }, []);
 
   useEffect(() => {
-    refresh();
-
-    let handleCreated: any;
-    let handleRemoved: any;
-    let handleUpdated: any;
-
-    if (chrome.readingList?.onEntryAdded) {
-      handleCreated = () => refresh();
-      handleRemoved = () => refresh();
-      handleUpdated = () => refresh();
-
-      chrome.readingList.onEntryAdded.addListener(handleCreated);
-      chrome.readingList.onEntryRemoved.addListener(handleRemoved);
-      chrome.readingList.onEntryUpdated.addListener(handleUpdated);
-    }
-
+    void refresh();
+    if (!chrome.readingList?.onEntryAdded) return;
+    const changed = () => { void refresh(); };
+    chrome.readingList.onEntryAdded.addListener(changed);
+    chrome.readingList.onEntryRemoved.addListener(changed);
+    chrome.readingList.onEntryUpdated.addListener(changed);
     return () => {
-      if (chrome.readingList?.onEntryAdded) {
-        chrome.readingList.onEntryAdded.removeListener(handleCreated);
-        chrome.readingList.onEntryRemoved.removeListener(handleRemoved);
-        chrome.readingList.onEntryUpdated.removeListener(handleUpdated);
-      }
+      chrome.readingList.onEntryAdded.removeListener(changed);
+      chrome.readingList.onEntryRemoved.removeListener(changed);
+      chrome.readingList.onEntryUpdated.removeListener(changed);
     };
   }, [refresh]);
 
   const addEntry = async (title: string, url: string) => {
-    if (!chrome.readingList?.addEntry) return;
-    try {
-      await chrome.readingList.addEntry({
-        title,
-        url,
-        hasBeenRead: false,
-      });
-      refresh();
-    } catch (e) {
-      console.warn('Add to reading list error:', e);
-    }
+    if (!/^https?:\/\//.test(url)) throw new Error('只能将普通网页添加到稍后读，请先切换到网页。');
+    if ((await chrome.readingList.query({ url })).length) return false;
+    await chrome.readingList.addEntry({ title, url, hasBeenRead: false });
+    await refresh();
+    return true;
   };
 
   const toggleRead = async (entry: ReadingEntry) => {
-    if (!chrome.readingList?.updateEntry) return;
-    try {
-      await chrome.readingList.updateEntry({
-        url: entry.url,
-        hasBeenRead: !entry.hasBeenRead,
-      });
-      refresh();
-    } catch (e) {
-      console.warn('Update reading list error:', e);
-    }
+    await chrome.readingList.updateEntry({ url: entry.url, hasBeenRead: !entry.hasBeenRead });
+    await refresh();
   };
 
   const removeEntry = async (url: string) => {
-    if (!chrome.readingList?.removeEntry) return;
-    try {
-      await chrome.readingList.removeEntry({ url });
-      refresh();
-    } catch (e) {
-      console.warn('Remove reading list error:', e);
-    }
+    await chrome.readingList.removeEntry({ url });
+    await refresh();
   };
 
-  const openEntry = async (url: string, newTab = true) => {
-    if (targetWindowId === null) return;
-    if (newTab) {
-      await chrome.tabs.create({ url, active: true, ...(targetWindowId === undefined ? {} : { windowId: targetWindowId }) });
-      if (targetWindowId !== undefined) await chrome.windows.update(targetWindowId, { focused: true });
-    }
+  const openEntry = async (entry: ReadingEntry) => {
+    if (targetWindowId === null) throw new Error('来源窗口不可用，请从浏览器窗口重新打开 TabFlow。');
+    await chrome.tabs.create({ url: entry.url, active: true, ...(targetWindowId === undefined ? {} : { windowId: targetWindowId }) });
+    if (targetWindowId !== undefined) await chrome.windows.update(targetWindowId, { focused: true });
+    if (!entry.hasBeenRead) await toggleRead(entry);
   };
 
   return {
-    entries,
-    unreadEntries,
-    readEntries,
-    isSupported,
-    addEntry,
-    toggleRead,
-    removeEntry,
-    openEntry,
-    refresh,
+    entries, unreadEntries: entries.filter(entry => !entry.hasBeenRead), isSupported, loaded, error,
+    addEntry, toggleRead, removeEntry, openEntry,
   };
 }

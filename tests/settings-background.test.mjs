@@ -151,7 +151,7 @@ test('development fallback only applies without extension runtime; runtime failu
 test('hook keeps synchronous API, rendered provider target, shared updates and visible transport errors', async () => {
   const mock = storageMock(store.normalizeSettings({ aiSettings: { provider: 'custom', model: 'custom-model' } }));
   globalThis.document = { documentElement: { classList: { toggle() {} } } };
-  globalThis.window = { matchMedia: () => ({ matches: false }) };
+  globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) };
   const write = store.createSettingsWriter();
   const requests = [];
   chrome.runtime.sendMessage = async (request) => { requests.push(request); return { success: true, settings: await write(request) }; };
@@ -192,9 +192,10 @@ async function backgroundMock(tabs = [], settings = {}, classify = () => assert.
     onUpdated: event(),
     async get(id) { if (!state.has(id)) throw new Error('Tab closed'); return { ...state.get(id) }; },
     async query({ windowId }) { return [...state.values()].filter((tab) => tab.windowId === windowId).map((tab) => ({ ...tab })); },
-    async group({ tabIds, groupId }) {
+    async group({ tabIds, groupId, createProperties }) {
       const id = groupId ?? nextGroup++;
       const windowId = state.get(tabIds[0]).windowId;
+      if (groupId === undefined) assert.equal(createProperties.windowId, windowId);
       for (const tabId of tabIds) { assert.equal(state.get(tabId).windowId, windowId); state.get(tabId).groupId = id; }
       if (!groups.has(id)) groups.set(id, { id, windowId });
       grouped.push({ tabIds, groupId: id, windowId });

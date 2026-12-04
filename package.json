@@ -11,6 +11,7 @@
     "test:browser": "node scripts/test-browser-oauth.mjs",
     "test:session": "node scripts/test-browser-chatgpt-session.mjs",
     "test:cleanup": "node scripts/test-browser-cleanup.mjs",
+    "test:ux": "node scripts/test-browser-ux.mjs",
     "test:native": "node scripts/test-browser-native.mjs",
     "check": "pnpm typecheck && pnpm test && pnpm build",
     "package:store": "pnpm build && node scripts/package-store.mjs"
