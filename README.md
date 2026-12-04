@@ -8,13 +8,13 @@
 
 TabFlow 是一个 Chrome 扩展，把标签页、原生标签组、书签和稍后读放进同一个侧边栏。你可以直接使用本地规则整理页面，也可以按需接入模型，或打开独立窗口专注管理当前会话。
 
-**Chrome 120+** · **Manifest V3** · **React + TypeScript** · **ISC License**
+**Chrome 120+** / **Manifest V3** / **React + TypeScript** / **ISC License**
 
-[开始使用](#开始使用) · [分类引擎](#分类引擎) · [开发](#开发) · [隐私说明](PRIVACY.md) · [反馈问题](https://github.com/deskid/tabflow/issues)
+[开始使用](#开始使用) / [分类引擎](#分类引擎) / [开发](#开发) / [隐私说明](PRIVACY.md) / [反馈问题](https://github.com/deskid/tabflow/issues)
 
-![TabFlow：标签很多，也能清晰有序](docs/images/tabs.png)
+![TabFlow：垂直标签与原生分组](docs/images/1.3.2/01-tabs.png)
 
-> 展示图片由实际 React 界面与演示数据制作，不包含个人浏览记录。
+> 展示图片来自 1.3.2 的真实界面与隔离演示数据，不包含个人浏览记录。
 
 ## 把浏览任务放在一起
 
@@ -35,7 +35,7 @@ TabFlow 是一个 Chrome 扩展，把标签页、原生标签组、书签和稍�
 
 六套可编辑的分组风格，覆盖主题、项目任务、使用场景、资料类型、站点服务和极简收纳。选择预设后可以继续修改提示词，配置会在侧边栏、独立窗口和选项页之间同步。
 
-![TabFlow：分组预设与可选分类引擎](docs/images/grouping.png)
+![TabFlow：外观与自动整理设置](docs/images/1.3.2/07-settings.png)
 
 分组风格供模型分类参考，本地规则按内置逻辑运行。各模型提供商独立保存模型、密钥和接口地址，切换时恢复各自配置。
 
@@ -43,7 +43,7 @@ TabFlow 是一个 Chrome 扩展，把标签页、原生标签组、书签和稍�
 
 将值得继续阅读的页面加入稍后读，或把整个标签组保存为书签。书签、阅读列表和当前标签共用一个工作入口，减少在多个页面之间寻找内容。
 
-![TabFlow：书签与稍后读放在一处](docs/images/reading-list.png)
+![TabFlow：稍后读与阅读状态](docs/images/1.3.2/06-reading-list.png)
 
 ## 开始使用
 
